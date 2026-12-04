@@ -921,7 +921,7 @@ requires-dist = [
     { name = "psycopg", extras = ["binary"], specifier = ">=3.3.4" },
     { name = "python-debian", specifier = ">=1.1.0" },
     { name = "pyyaml", specifier = ">=6.0" },
-    { name = "startriage", extras = ["ai"], specifier = ">=0.2.0" },
+    { name = "startriage", extras = ["ai"], specifier = ">=0.2.1" },
     { name = "ubq", specifier = ">=0.5.3" },
     { name = "whitenoise", specifier = ">=6.12.0" },
 ]
@@ -1334,7 +1334,7 @@ wheels = [
 
 [[package]]
 name = "startriage"
-version = "0.2.0"
+version = "0.2.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "aiohttp" },
@@ -1346,9 +1346,9 @@ dependencies = [
     { name = "pyyaml" },
     { name = "tomli-w" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/41/e1/896a1e50b0a4922c3c7c3d9ac45f083b5e4ed8244eefd4cc28aea1773b6a/startriage-0.2.0.tar.gz", hash = "sha256:7f38c47960977e0a60d937c23e512a991ba20681aa9b517f1ebf381d8b4a711a", size = 1075171, upload-time = "2026-10-20T14:22:27.671Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/61/c7/02e8b9c1b1edc769e83a4e900b0017812642fd8c69221df15a4d92778929/startriage-0.2.1.tar.gz", hash = "sha256:1f4a4e552fc06c9ed301f71da316cd573ec88ea6f5350e2433fab4579fe69674", size = 1099525, upload-time = "2026-12-04T16:57:12.954Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/69/1c/7414bdf7bd1dcd67a0d2923c3e757b94807c321938f32468b446bbcc9422/startriage-0.2.0-py3-none-any.whl", hash = "sha256:4d8b6e5d560966b97b2c4e56aeadd97ee6307c97d33302e876f34025473d606a", size = 1037487, upload-time = "2026-10-20T14:22:25.762Z" },
+    { url = "https://files.pythonhosted.org/packages/df/f2/a0c7739a194a27cfa7927fb4bba38c5778b3d922dfad1088a967bb04ce7a/startriage-0.2.1-py3-none-any.whl", hash = "sha256:876ff9896d637c83881a6a18e4a980835db67f350e60f3a329419c623ced4b5c", size = 1053410, upload-time = "2026-12-04T16:57:11.473Z" },
 ]
 
 [package.optional-dependencies]

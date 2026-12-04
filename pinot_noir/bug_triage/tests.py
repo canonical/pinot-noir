@@ -10,8 +10,11 @@ from django.db import IntegrityError, transaction
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
-from startriage.ai import BugOutcome
+from startriage.ai import AgentResult, AITriageBatch, BugOutcome
+from startriage.ai.contract import TriageStatus
+from startriage.ai.results import to_item_analysis
 from startriage.ai.tools import REGISTRY
+from startriage.analysis import AIRun, AnalysisState, WorkItem
 from startriage.config import AIConfig, AIConfigError
 from startriage.output import FailedTriageResult, Link, ReportItem
 from startriage.source import TaskFilterOptions
@@ -338,15 +341,18 @@ class RunAITests(TestCase):
     def _result(self):
         window = (datetime(2026, 10, 19, tzinfo=UTC), datetime(2026, 10, 20, tzinfo=UTC))
         return SimpleNamespace(
-            tasks=SimpleNamespace(lp=MagicMock(), tasks=["task"]),
-            team_config=SimpleNamespace(lp_team="ubuntu-server"),
+            tasks=SimpleNamespace(
+                lp=MagicMock(), tasks=["task"], expire_level1=["old"], expire_level2=["older"]
+            ),
+            team_config=SimpleNamespace(lp_team="ubuntu-server", lp_discuss_tag=None),
             filter=SimpleNamespace(start=window[0], end=window[1]),
         )
 
     @patch("pinot_noir.bug_triage.tasks.triage_bugs", new_callable=AsyncMock)
     @patch("pinot_noir.bug_triage.tasks.team_members", return_value=frozenset({"ubuntu-server"}))
-    @patch("pinot_noir.bug_triage.tasks.payloads_from_tasks", return_value=[{"number": "1"}])
-    def test_pipeline_from_config(self, _payloads, _team, triage_bugs):
+    @patch("pinot_noir.bug_triage.tasks.work_items_from_tasks")
+    def test_pipeline_from_config(self, work_items, _team, triage_bugs):
+        work_items.return_value = [WorkItem(source="launchpad", key="1", payload={"number": "1"})]
         triage_bugs.return_value = [BugOutcome(bug="1", error="boom")]
         config = build_config(
             {},
@@ -357,24 +363,36 @@ class RunAITests(TestCase):
         )
         provider = MagicMock()
         result = self._result()
-        outcomes = asyncio.run(_run_ai(config, result, provider))  # type: ignore[arg-type]
+        batch = asyncio.run(_run_ai(config, result, provider))  # type: ignore[arg-type]
 
-        self.assertEqual(outcomes, [BugOutcome(bug="1", error="boom")])
+        self.assertIsNotNone(batch)
+        assert batch is not None
+        self.assertEqual(batch.outcomes, [BugOutcome(bug="1", error="boom")])
+        self.assertEqual(batch.run.model, "m")
+        self.assertEqual(set(batch.run.tools), set(REGISTRY))
+        self.assertEqual(len(batch.run.items), 1)
+        self.assertEqual(batch.run.items[0].key, "1")
+        self.assertEqual(batch.run.items[0].state, AnalysisState.failed)
+        self.assertEqual(batch.run.items[0].error, "boom")
+        work_items.assert_called_once_with(["task", "old", "older"])
         pipeline, payloads = triage_bugs.call_args.args
         self.assertEqual(payloads, [{"number": "1"}])
         self.assertIs(pipeline.provider, provider)
         self.assertEqual(set(pipeline.tools), set(REGISTRY))
         self.assertEqual(pipeline.team, frozenset({"ubuntu-server"}))
+        self.assertIs(pipeline.team_config, result.team_config)
         self.assertEqual(pipeline.window, (result.filter.start, result.filter.end))
         self.assertTrue(pipeline.feedback)
         self.assertIsNone(pipeline.feedback_log)
         self.assertEqual(pipeline.model, "m")
 
     @patch("pinot_noir.bug_triage.tasks.triage_bugs", new_callable=AsyncMock)
-    @patch("pinot_noir.bug_triage.tasks.payloads_from_tasks", return_value=[])
-    def test_nothing_to_triage(self, _payloads, triage_bugs):
+    @patch("pinot_noir.bug_triage.tasks.work_items_from_tasks", return_value=[])
+    def test_nothing_to_triage(self, _work_items, triage_bugs):
         config = build_config({}, ai=AIConfig(model="m"))
-        self.assertEqual(asyncio.run(_run_ai(config, self._result(), MagicMock())), [])  # type: ignore[arg-type]
+        self.assertIsNone(
+            asyncio.run(_run_ai(config, self._result(), MagicMock()))  # type: ignore[arg-type]
+        )
         triage_bugs.assert_not_called()
 
 
@@ -414,16 +432,40 @@ class FetchReportTests(TestCase):
         self.assertEqual(fetched.failed, [])
 
     @patch("pinot_noir.bug_triage.tasks._run_ai", new_callable=AsyncMock)
-    def test_ai_report_is_appended_to_markdown(self, run_ai, fetch):
+    def test_ai_analysis_is_in_html_and_markdown(self, run_ai, fetch):
         fetch.return_value = {"launchpad": self._launchpad()}
-        run_ai.return_value = [BugOutcome(bug="5", error="boom")]
+        outcome = BugOutcome(
+            bug="1",
+            result=AgentResult(
+                bug="1",
+                package="pkg",
+                short_title="bug",
+                status=TriageStatus.triaged,
+                analysis="A useful analysis.",
+            ),
+        )
+        item = WorkItem(source="launchpad", key="1", payload={"number": "1"})
+        run = AIRun(
+            model="test-model",
+            tools=["launchpad"],
+            items=[to_item_analysis(outcome, item)],
+        )
+        run_ai.return_value = AITriageBatch(run=run, outcomes=[outcome])
+
         fetched = asyncio.run(_fetch_report(build_config({}), _opts(), MagicMock()))
-        human, _, ai = fetched.markdown.partition("\n\n---\n\n")
+
+        human, separator, ai = fetched.markdown.partition("\n\n# Automated triage")
         self.assertIn("## Launchpad", human)
-        self.assertIn("AI-generated triage aid", ai)
-        self.assertIn("## LP #5 — triage failed", ai)
-        self.assertIn("**Error:** boom", ai)
-        self.assertNotIn("AI-generated triage aid", fetched.html)
+        self.assertEqual(separator, "\n\n# Automated triage")
+        self.assertIn("## LP #1 — pkg — bug", ai)
+        self.assertIn("### Analysis", ai)
+        self.assertIn("A useful analysis.", ai)
+        self.assertIn('id="launchpad-1"', fetched.html)
+        self.assertIn('id="ai-data"', fetched.html)
+        self.assertIn("Show AI analysis", fetched.html)
+        self.assertIn("✦ Triaged", fetched.html)
+        self.assertIn('<div class="ai-body"><p>A useful analysis.</p></div>', fetched.html)
+        self.assertIn("AI: model test-model", fetched.html)
 
     def test_failed_sources_are_in_startriage_html(self, fetch):
         fetch.return_value = {"launchpad": FailedTriageResult("down")}

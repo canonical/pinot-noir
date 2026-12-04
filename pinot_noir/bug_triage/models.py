@@ -174,8 +174,8 @@ class TriageReport(models.Model):
     # Names of the sources whose fetch failed.
     failed_sources = models.JSONField(default=list, blank=True)
 
-    # startriage's own interactive HTML report and its full Markdown report,
-    # including the AI appendix when AI analysis was requested.
+    # startriage's own interactive HTML report and its full Markdown report.
+    # Both include AI analysis when it was requested.
     html = models.TextField(blank=True, default="")
     markdown = models.TextField(blank=True)
     markdown_filename = models.CharField(max_length=100, blank=True)

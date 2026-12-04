@@ -22,18 +22,19 @@ from django_tasks_db.models import DBTaskResult
 from launchpadlib.credentials import Credentials
 from launchpadlib.launchpad import Launchpad
 from startriage.ai import (
-    BugOutcome,
+    AITriageBatch,
     Pipeline,
     Provider,
     build_provider,
-    payloads_from_tasks,
-    render_report,
     triage_bugs,
+    work_items_from_tasks,
 )
 from startriage.ai.checks import URLChecker
-from startriage.ai.render import AI_APPEND_NOTICE
+from startriage.ai.pipeline import phase_totals
+from startriage.ai.results import to_item_analysis
 from startriage.ai.run import scratch_dir, team_members
 from startriage.ai.tools import ReadOnlyHTTP, ToolContext, build_tools, debian, enabled_tool_names
+from startriage.analysis import AIRun, PhaseCost
 from startriage.config import StarTriageConfig
 from startriage.output import OutputConfig, OutputFormat
 from startriage.source import TaskFilterOptions
@@ -83,16 +84,17 @@ def _launchpad_credentials(lp_token: str):
 
 async def _run_ai(
     config: StarTriageConfig, result: LaunchpadTriage, provider: Provider
-) -> list[BugOutcome]:
+) -> AITriageBatch | None:
     """Run startriage's AI pipeline over the triage table, like ``triage --ai``.
 
-    This mirrors startriage's ``run_ai_over_triage_results``, which only returns
-    the rendered markdown, to keep each bug's outcome. Skill feedback is kept
-    in the outcomes instead of startriage's feedback log file.
+    This mirrors startriage's ``analyze_triage_results`` without its terminal
+    progress display. Skill feedback stays in the outcomes instead of being
+    written to startriage's feedback log file on the server.
     """
-    payloads = await asyncio.to_thread(payloads_from_tasks, list(result.tasks.tasks))
-    if not payloads:
-        return []
+    all_tasks = [*result.tasks.tasks, *result.tasks.expire_level1, *result.tasks.expire_level2]
+    items = await asyncio.to_thread(work_items_from_tasks, all_tasks)
+    if not items:
+        return None
     lp = result.tasks.lp
     team = await asyncio.to_thread(team_members, lp, result.team_config.lp_team)
     window = (result.filter.start, result.filter.end)
@@ -117,18 +119,35 @@ async def _run_ai(
                 lp=lp,
                 http=http,
                 team=team,
+                team_config=result.team_config,
                 window=window,
                 urls=URLChecker(http if "verify_url" in tool_names else None),
                 feedback=config.ai.suggest_improvements,
-                model=config.ai.model or "",
+                model=config.ai.model or provider.model,
                 working_directory=workdir,
             )
-            return await triage_bugs(pipeline, payloads)
+            outcomes = await triage_bugs(pipeline, [item.payload for item in items])
+
+    analyses = [
+        to_item_analysis(outcome, item, discuss_tag=result.team_config.lp_discuss_tag)
+        for outcome, item in zip(outcomes, items, strict=True)
+    ]
+    totals = {
+        name: PhaseCost(sessions=s, input_tokens=i, output_tokens=o)
+        for name, (s, i, o) in phase_totals(outcomes).items()
+    }
+    run = AIRun(
+        model=config.ai.model or provider.model,
+        tools=tool_names,
+        items=analyses,
+        totals=totals,
+    )
+    return AITriageBatch(run=run, outcomes=outcomes)
 
 
 @dataclass
 class FetchedTriage:
-    # startriage's self-contained interactive HTML report.
+    # startriage's self-contained interactive HTML report, including AI analysis.
     html: str = ""
     failed: list[str] = field(default_factory=list)
     # startriage's full triage Markdown, with any AI report appended.
@@ -142,8 +161,8 @@ async def _fetch_report(
 ) -> FetchedTriage:
     """Fetch and render ``startriage triage --html --markdown FILE [--ai]``.
 
-    startriage owns both report formats. As in its CLI, the HTML is generated
-    before the AI appendix is added to the full Markdown report.
+    As in startriage's CLI, all sources are gathered before optional AI analysis;
+    both HTML and Markdown are then rendered with the resulting AI data.
     """
     markdown_name = markdown_filename(opts)
     html_name = markdown_name.removesuffix(".md") + ".html"
@@ -158,21 +177,26 @@ async def _fetch_report(
             html_path=html_path,
             markdown_path=markdown_path,
         )
-        results = await startriage_report.triage(config, opts, output)
+        results = await startriage_report.gather_triage(config, opts, output)
+        launchpad = results.get("launchpad")
+        batch = None
+        if (
+            ai_provider is not None
+            and isinstance(launchpad, LaunchpadTriage)
+            and launchpad.error is None
+        ):
+            batch = await _run_ai(config, launchpad, ai_provider)
+        await startriage_report.emit_triage_outputs(
+            results,
+            opts,
+            output,
+            ai_run=batch.run if batch is not None else None,
+            ai_markdown=batch.to_markdown() if batch is not None else None,
+        )
         html = html_path.read_text(encoding="utf-8")
         markdown = markdown_path.read_text(encoding="utf-8")
 
     failed = sorted(name for name, result in results.items() if result.error is not None)
-    launchpad = results.get("launchpad")
-    if (
-        ai_provider is not None
-        and isinstance(launchpad, LaunchpadTriage)
-        and launchpad.error is None
-    ):
-        outcomes = await _run_ai(config, launchpad, ai_provider)
-        if outcomes:
-            ai_report = render_report(outcomes, tools=enabled_tool_names(config.ai))
-            markdown += "\n\n" + AI_APPEND_NOTICE + ai_report
     return FetchedTriage(html=html, failed=failed, markdown=markdown)
 
 

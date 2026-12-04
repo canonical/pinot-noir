@@ -14,7 +14,7 @@ dependencies = [
     "psycopg[binary]>=3.3.4",
     "python-debian>=1.1.0",
     "pyyaml>=6.0",
-    "startriage[ai]>=0.2.0",
+    "startriage[ai]>=0.2.1",
     "ubq>=0.5.3",
     "whitenoise>=6.12.0",
 ]
