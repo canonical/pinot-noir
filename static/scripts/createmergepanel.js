@@ -32,23 +32,35 @@ function setActiveTab(tab, tabs) {
  * @param {HTMLFormElement} form The form with bug data to send.
  * @param {string} bugType The type of bug to create.
  */
-function sendNewBugForm(form, bugType) {
+async function sendNewBugForm(form, bugType) {
     const formData = new FormData(form);
+    const submitButton = form.querySelector('button[type="submit"]');
+    const spinner = submitButton.querySelector('.p-icon--spinner');
+    const errorNotification = document.getElementById('create-bug-error');
+
+    submitButton.disabled = true;
+    spinner.classList.remove('u-hide');
+    errorNotification.classList.add('u-hide');
+
     try {
-        fetch('/launchpad/bug/new/' + bugType, {
+        const response = await fetch('/launchpad/bug/new/' + bugType, {
             method: 'POST',
             body: formData,
-        }).then(response => {
-            if (!response.ok) {
-                console.error('Launchpad bug submission failed:', response.statusText);
-            } else {
-                response.text().then(url => {
-                    window.open(url, '_blank', 'noopener,noreferrer');
-                });
-            }
         });
+        const responseText = await response.text();
+        if (!response.ok) {
+            throw new Error(responseText || 'Launchpad returned an error.');
+        }
+        window.open(responseText, '_blank', 'noopener,noreferrer');
     } catch (error) {
-        console.error('Error forwarding bug data:', error);
+        console.error('Error creating Launchpad bug:', error);
+        const message = error && error.message ? error.message : 'Please try again.';
+        errorNotification.querySelector('.p-notification__message').textContent =
+            'Could not create the Launchpad bug. ' + message;
+        errorNotification.classList.remove('u-hide');
+    } finally {
+        spinner.classList.add('u-hide');
+        submitButton.disabled = false;
     }
 }
 

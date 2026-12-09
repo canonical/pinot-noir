@@ -144,6 +144,11 @@
                 </div>
             </div>
             {% endif %}
+            <div class="p-notification--negative u-hide" id="create-bug-error" role="alert">
+                <div class="p-notification__content">
+                    <p class="p-notification__message"></p>
+                </div>
+            </div>
             <div class="p-tabs">
                 <div class="p-tabs__list" role="tablist" aria-label="Create LP bug">
                     <div class="p-tabs__item">
@@ -203,7 +208,10 @@
                         </div>
                         <div class="row">
                             <div class="col-12">
-                                <button type="submit" class="p-button--positive u-float-right">Create merge</button>
+                                <button type="submit" class="p-button--positive u-float-right">
+                                    <i class="p-icon--spinner u-animation--spin u-hide" aria-hidden="true"></i>
+                                    <span>Create merge</span>
+                                </button>
                             </div>
                         </div>
                         </fieldset>
@@ -281,7 +289,10 @@
                         </div>
                         <div class="row">
                             <div class="col-12">
-                                <button type="submit" class="p-button--positive u-float-right">Create backport</button>
+                                <button type="submit" class="p-button--positive u-float-right">
+                                    <i class="p-icon--spinner u-animation--spin u-hide" aria-hidden="true"></i>
+                                    <span>Create backport</span>
+                                </button>
                             </div>
                         </div>
                         </fieldset>

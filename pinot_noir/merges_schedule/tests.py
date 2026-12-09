@@ -147,6 +147,8 @@ class CreateBugAccessTests(TestCase):
         self.assertContains(response, ">Create Bug</span>")
         self.assertNotContains(response, "<fieldset disabled>")
         self.assertNotContains(response, "Add a Launchpad token in")
+        self.assertContains(response, 'class="p-icon--spinner u-animation--spin u-hide"', count=2)
+        self.assertContains(response, 'id="create-bug-error" role="alert"', count=1)
 
     def test_another_users_token_does_not_activate_forms(self):
         other_user = User.objects.create_user(username="bob")
