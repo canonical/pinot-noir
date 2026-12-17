@@ -136,6 +136,17 @@ class BugTriageIndexTests(TestCase):
             download["Content-Disposition"], 'attachment; filename="triage-2026-10-20.html"'
         )
 
+    def test_dropdown_labels_day_to_triage_not_report_window_start(self):
+        _report(
+            start=datetime(2026, 10, 16, tzinfo=UTC),
+            end=datetime(2026, 10, 19, tzinfo=UTC),
+        )
+
+        response = self.client.get(reverse("bug_triage:index"))
+
+        self.assertContains(response, ">2026-10-19</option>")
+        self.assertNotContains(response, ">2026-10-16</option>")
+
     def test_previous_report_selection(self):
         previous = _age(_report(html="previous html"), 1)
         current = _report(html="current html")

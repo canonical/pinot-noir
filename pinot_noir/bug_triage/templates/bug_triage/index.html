@@ -12,7 +12,7 @@
                     <form method="get" style="display: inline-flex; align-items: center; margin: 0;">
                         <select id="triage-report" name="report" aria-label="Report" onchange="this.form.submit()" style="margin: 0;">
                             {% for choice in reports %}
-                                <option value="{{ choice.pk }}"{% if choice.pk == report.pk %} selected{% endif %}>{{ choice.start|date:"Y-m-d" }}</option>
+                                <option value="{{ choice.pk }}"{% if choice.pk == report.pk %} selected{% endif %}>{{ choice.end|date:"Y-m-d" }}</option>
                             {% endfor %}
                         </select>
                     </form>
