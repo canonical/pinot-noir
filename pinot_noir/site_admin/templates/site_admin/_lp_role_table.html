@@ -19,15 +19,32 @@
         </div>
     </form>
     <table aria-labelledby="{{ table.role }}-heading">
-        <colgroup><col style="width: 4rem;"><col><col style="width: 9rem;"></colgroup>
+        <colgroup><col style="width: 4rem;"><col>{% if table.role == "team" and subteams %}<col style="width: 22rem;">{% endif %}<col style="width: 9rem;"></colgroup>
         <thead>
-            <tr><th><span class="u-off-screen">Avatar</span></th><th>User</th><th></th></tr>
+            <tr><th><span class="u-off-screen">Avatar</span></th><th>User</th>{% if table.role == "team" and subteams %}<th>Subteam</th>{% endif %}<th></th></tr>
         </thead>
         <tbody>
             {% for user in table.users %}
                 <tr>
                     <td>{% if user.email %}<img src="{{ user|gravatar_url }}?s=32&d=identicon" alt="" width="32" height="32" style="border-radius: 50%;">{% endif %}</td>
                     <td><a href="https://launchpad.net/~{{ user.username }}" target="_blank" rel="noopener noreferrer">{{ user.username }}</a></td>
+                    {% if table.role == "team" and subteams %}
+                    <td>
+                        <form method="post" class="u-no-margin--bottom" style="display: flex; gap: 0.5rem; align-items: flex-start;">
+                            {% csrf_token %}
+                            <input type="hidden" name="action" value="subteam-assign">
+                            <input type="hidden" name="username" value="{{ user.username }}">
+                            <label class="u-off-screen" for="subteam-for-{{ user.pk }}">Subteam for {{ user.username }}</label>
+                            <select id="subteam-for-{{ user.pk }}" name="subteam" class="u-no-margin--bottom">
+                                <option value="">No subteam</option>
+                                {% for subteam in subteams %}
+                                <option value="{{ subteam.pk }}"{% if user.subteam_membership.subteam_id == subteam.pk %} selected{% endif %}>{{ subteam.name }}</option>
+                                {% endfor %}
+                            </select>
+                            <button type="submit" class="p-button is-dense u-no-margin--bottom">Save</button>
+                        </form>
+                    </td>
+                    {% endif %}
                     <td class="u-align--right">
                         <form method="post" class="u-no-margin--bottom">
                             {% csrf_token %}
@@ -39,7 +56,7 @@
                     </td>
                 </tr>
             {% empty %}
-                <tr><td colspan="3" class="u-text--muted">None yet.</td></tr>
+                <tr><td colspan="{% if table.role == "team" and subteams %}4{% else %}3{% endif %}" class="u-text--muted">None yet.</td></tr>
             {% endfor %}
         </tbody>
     </table>

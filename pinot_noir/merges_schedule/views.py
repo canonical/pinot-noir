@@ -1,7 +1,7 @@
 from django.shortcuts import render
 
 from pinot_noir.data_manager.common import user_has_launchpad_token
-from pinot_noir.launchpad.models import UbuntuRelease
+from pinot_noir.launchpad.models import Subteam, UbuntuRelease
 from pinot_noir.pages.models import PageMetadata
 
 from .apps import PAGE_SLUG
@@ -31,7 +31,7 @@ def sort_merges_default(merges):
 
 def index(request):
     """Render the merges schedule page using stored Merge objects."""
-    merges = Merge.objects.select_related("assignee_user").all()
+    merges = Merge.objects.select_related("assignee_user__subteam_membership__subteam").all()
     sorted_merges = sort_merges_default(merges)
 
     # Lists for search and filter
@@ -51,6 +51,7 @@ def index(request):
         "merges": sorted_merges,
         "milestones": milestones,
         "assignees": assignees,
+        "subteams": Subteam.objects.all(),
         "statuses": statuses,
         "ubuntu_releases": ubuntu_releases,
         "has_launchpad_token": user_has_launchpad_token(request.user),

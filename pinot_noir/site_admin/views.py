@@ -1,5 +1,6 @@
 from django.contrib import messages
 from django.contrib.admin.views.decorators import staff_member_required
+from django.contrib.auth.models import User
 from django.http import Http404, HttpRequest, HttpResponse, JsonResponse
 from django.shortcuts import redirect, render
 from django.urls import NoReverseMatch, reverse
@@ -16,10 +17,11 @@ from pinot_noir.bug_triage.forms import (
 )
 from pinot_noir.bug_triage.models import StartriageAISettings, StartriageTeam
 from pinot_noir.data_manager.models import TeamSettings
+from pinot_noir.launchpad.models import Subteam, SubteamMembership
 from pinot_noir.pages.models import PageMetadata
 from pinot_noir.pages.registry import get_page, get_pages
 
-from .forms import TeamNameForm
+from .forms import SubteamForm, TeamNameForm
 from .lp_roles import TEAM_MEMBER, handle_role_post, role_tables
 from .page_tasks import handle_schedule_post, task_schedule_context
 from .sections import SECTIONS
@@ -201,14 +203,73 @@ def task_schedule(request: HttpRequest) -> HttpResponse:
     )
 
 
+def _remove_subteam(request: HttpRequest) -> HttpResponse:
+    try:
+        subteam_id = int(request.POST.get("subteam_id", ""))
+    except ValueError:
+        subteam_id = 0
+    subteam = Subteam.objects.filter(pk=subteam_id).first()
+    if subteam is None:
+        messages.error(request, "That subteam no longer exists.")
+    else:
+        name = subteam.name
+        subteam.delete()
+        messages.success(request, f"Removed subteam {name}.")
+    return redirect("site_admin:team")
+
+
+def _assign_subteam(request: HttpRequest) -> HttpResponse:
+    username = request.POST.get("username", "")
+    user = User.objects.filter(username=username, is_active=True).first()
+    if user is None:
+        messages.error(request, "That team member no longer exists.")
+        return redirect("site_admin:team")
+
+    raw_subteam_id = request.POST.get("subteam", "")
+    if not raw_subteam_id:
+        SubteamMembership.objects.filter(user=user).delete()
+        messages.success(request, f"Removed {username}'s subteam.")
+        return redirect("site_admin:team")
+
+    try:
+        subteam_id = int(raw_subteam_id)
+    except ValueError:
+        subteam_id = 0
+    subteam = Subteam.objects.filter(pk=subteam_id).first()
+    if subteam is None:
+        messages.error(request, "That subteam no longer exists.")
+    else:
+        SubteamMembership.objects.update_or_create(user=user, defaults={"subteam": subteam})
+        messages.success(request, f"Assigned {username} to {subteam.name}.")
+    return redirect("site_admin:team")
+
+
+def _handle_subteam_post(request: HttpRequest) -> HttpResponse | SubteamForm | None:
+    action = request.POST.get("action")
+    if action == "subteam-add":
+        form = SubteamForm(request.POST, prefix="subteam")
+        if not form.is_valid():
+            return form
+        subteam = form.save()
+        messages.success(request, f"Added subteam {subteam.name}.")
+        return redirect("site_admin:team")
+    if action == "subteam-remove":
+        return _remove_subteam(request)
+    if action == "subteam-assign":
+        return _assign_subteam(request)
+    return None
+
+
 @staff_member_required(login_url="login")
 @require_http_methods(["GET", "POST"])
 def team(request):
-    """Team settings page."""
+    """Team name, subteams, and team membership."""
     settings = TeamSettings.current()
     name_form = TeamNameForm(instance=settings, prefix="settings")
+    subteam_form = SubteamForm(prefix="subteam")
     bound = None
-    if request.method == "POST" and request.POST.get("action") == "team-name":
+    action = request.POST.get("action")
+    if request.method == "POST" and action == "team-name":
         name_form = TeamNameForm(request.POST, instance=settings, prefix="settings")
         if name_form.is_valid():
             name_form.save()
@@ -217,6 +278,16 @@ def team(request):
                 request, f"Team name set to {name}." if name else "Team name cleared."
             )
             return redirect("site_admin:team")
+    elif request.method == "POST" and action in {
+        "subteam-add",
+        "subteam-remove",
+        "subteam-assign",
+    }:
+        result = _handle_subteam_post(request)
+        if isinstance(result, HttpResponse):
+            return result
+        if isinstance(result, SubteamForm):
+            subteam_form = result
     elif request.method == "POST":
         result = handle_role_post(request, [TEAM_MEMBER])
         if isinstance(result, HttpResponse):
@@ -232,6 +303,8 @@ def team(request):
         {
             "title": "My team",
             "name_form": name_form,
+            "subteam_form": subteam_form,
+            "subteams": Subteam.objects.all(),
             "tables": tables,
         },
     )

@@ -1,4 +1,40 @@
+from django.conf import settings
 from django.db import models
+
+
+class Subteam(models.Model):
+    """A named group that a team member can optionally belong to."""
+
+    name = models.CharField(max_length=100, unique=True)
+    description = models.TextField()
+
+    class Meta:
+        ordering = ["name"]
+
+    def __str__(self) -> str:
+        return self.name
+
+
+class SubteamMembership(models.Model):
+    """The optional subteam assignment for one Django user."""
+
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="subteam_membership",
+    )
+    subteam = models.ForeignKey(
+        Subteam,
+        on_delete=models.CASCADE,
+        related_name="memberships",
+    )
+
+    class Meta:
+        verbose_name = "Subteam membership"
+        verbose_name_plural = "Subteam memberships"
+
+    def __str__(self) -> str:
+        return f"{self.user} in {self.subteam}"
 
 
 class ReviewMarker(models.Model):

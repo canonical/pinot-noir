@@ -1,5 +1,8 @@
 from django.conf import settings
+from django.core.exceptions import ObjectDoesNotExist
 from django.db import models
+
+from pinot_noir.launchpad.models import Subteam
 
 
 class Merge(models.Model):
@@ -62,3 +65,13 @@ class Merge(models.Model):
 
     def __str__(self) -> str:
         return f"{self.package} ({self.merge_type}) - {self.status}"
+
+    @property
+    def assignee_subteam(self) -> Subteam | None:
+        """Return the assignee's current subteam, if they have one."""
+        if self.assignee_user is None:
+            return None
+        try:
+            return self.assignee_user.subteam_membership.subteam
+        except ObjectDoesNotExist:
+            return None

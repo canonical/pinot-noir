@@ -1,5 +1,8 @@
 from django.conf import settings
+from django.core.exceptions import ObjectDoesNotExist
 from django.db import models
+
+from pinot_noir.launchpad.models import Subteam
 
 
 class Review(models.Model):
@@ -65,3 +68,13 @@ class Review(models.Model):
         if not self.source_branch:
             return ""
         return self.source_branch.rsplit("/", 1)[-1]
+
+    @property
+    def submitter_subteam(self) -> Subteam | None:
+        """Return the submitter's current subteam, if they have one."""
+        if self.submitter_user is None:
+            return None
+        try:
+            return self.submitter_user.subteam_membership.subteam
+        except ObjectDoesNotExist:
+            return None

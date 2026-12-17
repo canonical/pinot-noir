@@ -39,9 +39,14 @@ function getStandardEntryFromChipText(value) {
  * Gets the value of a search and filter chip for a given filter type.
  * @param {HTMLTableRowElement} row The table row element.
  * @param {number} columnIndex The index of the filtered data in the table.
+ * @param {string} filterType The filter type, for values stored on the row.
  * @returns {string} The expected table value of the found chip.
  */
-function getRowFilterValue(row, columnIndex) {
+function getRowFilterValue(row, columnIndex, filterType) {
+    if (filterType === 'subteam') {
+        return getStandardEntryFromChipText(row.getAttribute('data-subteam'));
+    }
+
     let cells = row.querySelectorAll('th, td');
 
     if (columnIndex < 0 || columnIndex >= cells.length) {
@@ -108,7 +113,11 @@ document.addEventListener('DOMContentLoaded', function () {
                         let selectedValues = activeFilters[filterType];
 
                         if (selectedValues.size > 0) {
-                            let rowValue = getRowFilterValue(row, columnIndexMap[filterType]);
+                            let rowValue = getRowFilterValue(
+                                row,
+                                columnIndexMap[filterType],
+                                filterType
+                            );
 
                             if (!selectedValues.has(rowValue)) {
                                 isVisible = false;

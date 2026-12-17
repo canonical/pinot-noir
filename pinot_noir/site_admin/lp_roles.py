@@ -73,7 +73,7 @@ def role_tables(roles: list[Role], bound: tuple[Role, RoleForm] | None = None) -
     tables = []
     for role in roles:
         users = (
-            User.objects.filter(is_active=True)
+            User.objects.filter(is_active=True).select_related("subteam_membership__subteam")
             if role == TEAM_MEMBER
             else ReviewMarker.objects.all()
         )

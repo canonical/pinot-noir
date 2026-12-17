@@ -3,7 +3,7 @@ from django.contrib.auth.models import User
 from django.core.validators import RegexValidator
 
 from pinot_noir.data_manager.models import TeamSettings
-from pinot_noir.launchpad.models import ReviewMarker
+from pinot_noir.launchpad.models import ReviewMarker, Subteam
 
 # Launchpad user names: lowercase letters, digits, and + - . (not first).
 LP_NAME = RegexValidator(r"^[a-z0-9][a-z0-9+.-]*$", "Enter a Launchpad user name.")
@@ -60,6 +60,19 @@ class ReviewMarkerForm(RoleForm):
             username=self.cleaned_data["username"]
         )
         return marker, not created
+
+
+class SubteamForm(forms.ModelForm):
+    class Meta:
+        model = Subteam
+        fields = ["name", "description"]
+        labels = {"name": "Subteam name", "description": "Description"}
+
+    def clean_name(self):
+        return self.cleaned_data["name"].strip()
+
+    def clean_description(self):
+        return self.cleaned_data["description"].strip()
 
 
 class TeamNameForm(forms.ModelForm):

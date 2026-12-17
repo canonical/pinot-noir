@@ -60,6 +60,17 @@
                             -->{% endfor %}
                         </div>
                     </div>
+
+                    {% if subteams %}
+                    <div class="p-filter-panel-section">
+                        <h5 class="p-filter-panel-section__heading">Subteam</h5>
+                        <div class="p-filter-panel-section__chips" aria-expanded="false">
+                            {% for subteam in subteams %}
+                            <button type="button" class="p-chip" data-filter-type="subteam" data-filter-value="{{ subteam.name }}"><span class="p-chip__lead">SUBTEAM</span><span class="p-chip__value">{{ subteam.name }}</span></button><!--
+                            -->{% endfor %}
+                        </div>
+                    </div>
+                    {% endif %}
                 </div>
             </div>
         </div>
@@ -79,7 +90,7 @@
                     </thead>
                     <tbody>
                         {% for review in reviews %}
-                        <tr>
+                        <tr data-subteam="{{ review.submitter_subteam.name|default:'' }}">
                             <td class="u-truncate">{% if review.source_branch %}<a href="{{ review.mp_url }}" target="_blank" rel="noopener noreferrer">{{ review.source_branch_short }}</a>{% else %}&mdash;{% endif %}</td>
                             <th class="u-truncate">
                                 {{ review.package }}
